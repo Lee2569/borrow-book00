@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ระบบยืม-คืนหนังสือ</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;min-height:100vh;font-family:'Noto Sans Thai',system-ui,sans-serif;color:#1d2b3a;text-align:center;
+  background:#e9eeee url('bg.jpg') center/cover fixed no-repeat}
+main{max-width:640px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:1.6rem;margin:8px 0 16px;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+h2{font-size:1.15rem;margin:0 0 12px}
+.card{background:rgba(255,255,255,.94);border-radius:12px;padding:18px;margin-bottom:16px}
+label{display:block;font-weight:600;margin:10px 0 4px}
+input{width:100%;padding:11px;border:1px solid #c9d2d0;border-radius:8px;font:inherit;text-align:center;box-sizing:border-box}
+input:focus-visible,button:focus-visible{outline:2px solid #1f7a6d;outline-offset:2px}
+button{margin-top:14px;font:inherit;font-weight:600;border:0;border-radius:8px;padding:11px 22px;background:#1f7a6d;color:#fff;cursor:pointer}
+button.ret{background:#b4570a}
+button:disabled{opacity:.6;cursor:wait}
+#msg{min-height:1.6em;font-weight:600;margin:0 0 12px;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+#late{list-style:none;padding:0;margin:0}
+#late li{padding:9px 0;border-bottom:1px solid #dde2e0}
+#late li:last-child{border:0}
+.n{font-weight:600}.d{color:#66727f;font-size:.88rem}
+.none{color:#66727f}
+</style>
+</head>
+<body>
+<main>
+<h1>ระบบยืม-คืนหนังสือ</h1>
+<p id="msg" role="status"></p>
+
+<section class="card">
+<h2>ยืมหนังสือ</h2>
+<form id="fb">
+<label for="name">ชื่อนักเรียน</label><input id="name" required autocomplete="off">
+<label for="sid">รหัสนักเรียน (11 หลัก)</label>
+<input id="sid" required inputmode="numeric" pattern="\d{11}" maxlength="11" title="กรอกตัวเลข 11 หลัก" autocomplete="off">
+<label for="bid">รหัสหนังสือ</label><input id="bid" required autocomplete="off">
+<button type="submit">บันทึกการยืม</button>
+</form>
+</section>
+
+<section class="card">
+<h2>คืนหนังสือ</h2>
+<form id="fr">
+<label for="rbid">รหัสหนังสือที่นำมาคืน</label><input id="rbid" required autocomplete="off">
+<button class="ret" type="submit">บันทึกการคืน</button>
+</form>
+</section>
+
+<section class="card">
+<h2>รายชื่อผู้ที่ยังไม่คืนหนังสือ</h2>
+<ul id="late"><li class="none">กำลังโหลด...</li></ul>
+</section>
+</main>
+
+<script>
+// วาง URL ของ Web App จาก Apps Script ตรงนี้
+const URL_GAS = 'ใส่ URL ของ Web App ที่นี่';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function say(t){ $('msg').textContent = t; }
+
+async function loadLate(){
+  try{
+    const list = await (await fetch(URL_GAS)).json();
+    $('late').innerHTML = list.length
+      ? list.map(x => `<li><div class="n">${esc(x.name)}</div><div class="d">หนังสือ ${esc(x.book)} · ยืมเมื่อ ${esc(x.borrowed)}</div></li>`).join('')
+      : '<li class="none">ตอนนี้ไม่มีรายการค้างคืน</li>';
+  }catch(e){
+    $('late').innerHTML = '<li class="none">โหลดรายชื่อไม่สำเร็จ ลองรีเฟรชหน้านี้</li>';
+  }
+}
+
+async function send(payload, form, okText){
+  const btn = form.querySelector('button');
+  btn.disabled = true;
+  try{
+    await fetch(URL_GAS, {method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(payload)});
+    say(okText); form.reset();
+    setTimeout(loadLate, 1500);
+  }catch(e){
+    say('ส่งข้อมูลไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่');
+  }
+  btn.disabled = false;
+}
+
+$('fb').addEventListener('submit', e => {
+  e.preventDefault();
+  const sid = $('sid').value.trim();
+  if(!/^\d{11}$/.test(sid)){ say('รหัสนักเรียนต้องเป็นตัวเลข 11 หลัก'); return; }
+  send({action:'borrow', name:$('name').value.trim(), sid, bid:$('bid').value.trim()}, e.target, 'บันทึกการยืมแล้ว');
+});
+$('fr').addEventListener('submit', e => {
+  e.preventDefault();
+  send({action:'return', bid:$('rbid').value.trim()}, e.target, 'บันทึกการคืนแล้ว');
+});
+
+loadLate();
+</script>
+</body>
+</html>
